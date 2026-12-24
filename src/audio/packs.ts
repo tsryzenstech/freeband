@@ -1,15 +1,15 @@
 import { SCALES, type Note } from '../types'
-/** Pattern generati: ogni riga è una variante, ogni colonna una parte. Seed fisso = sempre lo stesso risultato. */
+/** Generated patterns: each row is a variation, each column a part. Fixed seed = same result every time. */
 export interface Pack { n: string; bpm: number; key: number; scale: number; kit: string; inst: [string, string, string, string]; prog: number[]; feel: 'four' | 'trap' | 'boom' | 'break' }
 export const PACKS: Record<string, Pack> = {
-  notturno: { n: 'Notturno', bpm: 88, key: 9, scale: 1, kit: 'lofi', inst: ['sub', 'epiano', 'kalimba', 'glass'], prog: [0, 5, 3, 4], feel: 'boom' },
-  periferia: { n: 'Periferia', bpm: 140, key: 2, scale: 1, kit: 'trap', inst: ['b808', 'felt', 'bells', 'choir'], prog: [0, 0, 5, 6], feel: 'trap' },
-  terrazza: { n: 'Terrazza', bpm: 122, key: 5, scale: 1, kit: 'club', inst: ['bass', 'organ', 'pluck', 'strings'], prog: [0, 6, 5, 6], feel: 'four' },
+  nocturne: { n: 'Nocturne', bpm: 88, key: 9, scale: 1, kit: 'lofi', inst: ['sub', 'epiano', 'kalimba', 'glass'], prog: [0, 5, 3, 4], feel: 'boom' },
+  outskirts: { n: 'Outskirts', bpm: 140, key: 2, scale: 1, kit: 'trap', inst: ['b808', 'felt', 'bells', 'choir'], prog: [0, 0, 5, 6], feel: 'trap' },
+  rooftop: { n: 'Rooftop', bpm: 122, key: 5, scale: 1, kit: 'club', inst: ['bass', 'organ', 'pluck', 'strings'], prog: [0, 6, 5, 6], feel: 'four' },
   riviera: { n: 'Riviera', bpm: 104, key: 7, scale: 0, kit: 'club', inst: ['reese', 'piano', 'lead', 'pad'], prog: [0, 4, 5, 3], feel: 'four' },
-  asfalto: { n: 'Asfalto', bpm: 170, key: 4, scale: 1, kit: 'industria', inst: ['reese', 'glass', 'square', 'pad'], prog: [0, 0, 3, 5], feel: 'break' },
-  cortile: { n: 'Cortile', bpm: 96, key: 0, scale: 0, kit: 'acustica', inst: ['bass', 'guitar', 'whistle', 'strings'], prog: [0, 5, 3, 4], feel: 'boom' }
+  asphalt: { n: 'Asphalt', bpm: 170, key: 4, scale: 1, kit: 'industrial', inst: ['reese', 'glass', 'square', 'pad'], prog: [0, 0, 3, 5], feel: 'break' },
+  courtyard: { n: 'Courtyard', bpm: 96, key: 0, scale: 0, kit: 'acoustic', inst: ['bass', 'guitar', 'whistle', 'strings'], prog: [0, 5, 3, 4], feel: 'boom' }
 }
-export const PARTS = ['Batteria', 'Percussioni', 'Basso', 'Accordi', 'Melodia', 'Atmosfera']
+export const PARTS = ['Drums', 'Percussion', 'Bass', 'Chords', 'Melody', 'Atmosphere']
 export const partInst = (k: Pack, part: number) => part < 2 ? null : k.inst[[0, 1, 2, 3][part - 2]]
 const rng = (s: number) => () => (s = (s * 16807) % 2147483647) / 2147483647
 const seedOf = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 2147483646, 7) + 1

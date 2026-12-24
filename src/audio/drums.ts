@@ -1,18 +1,18 @@
 export const DRUM_PADS: { p: number; n: string }[] = [
-  { p: 36, n: 'Cassa' }, { p: 38, n: 'Rullante' }, { p: 39, n: 'Clap' }, { p: 37, n: 'Rim' }, { p: 42, n: 'Hi-hat chiuso' }, { p: 46, n: 'Hi-hat aperto' },
-  { p: 54, n: 'Shaker' }, { p: 45, n: 'Tom basso' }, { p: 48, n: 'Tom alto' }, { p: 56, n: 'Campanaccio' }, { p: 49, n: 'Crash' }, { p: 51, n: 'Ride' }]
+  { p: 36, n: 'Kick' }, { p: 38, n: 'Snare' }, { p: 39, n: 'Clap' }, { p: 37, n: 'Rim' }, { p: 42, n: 'Closed hi-hat' }, { p: 46, n: 'Open hi-hat' },
+  { p: 54, n: 'Shaker' }, { p: 45, n: 'Low tom' }, { p: 48, n: 'High tom' }, { p: 56, n: 'Cowbell' }, { p: 49, n: 'Crash' }, { p: 51, n: 'Ride' }]
 interface Kit { n: string; kf: number; kd: number; kp: number; sf: number; sd: number; sn: number; hd: number; hf: number; dr: number; lo?: number }
 export const KITS: Record<string, Kit> = {
   club: { n: 'Club', kf: 50, kd: 0.32, kp: 190, sf: 190, sd: 0.18, sn: 0.8, hd: 0.04, hf: 7500, dr: 1.6 },
-  sub: { n: 'Sub profondo', kf: 42, kd: 0.9, kp: 110, sf: 175, sd: 0.2, sn: 0.65, hd: 0.035, hf: 8000, dr: 1.2 },
+  sub: { n: 'Deep sub', kf: 42, kd: 0.9, kp: 110, sf: 175, sd: 0.2, sn: 0.65, hd: 0.035, hf: 8000, dr: 1.2 },
   trap: { n: 'Trap', kf: 45, kd: 0.6, kp: 260, sf: 220, sd: 0.15, sn: 1, hd: 0.025, hf: 9500, dr: 2.4 },
-  acustica: { n: 'Acustica', kf: 62, kd: 0.22, kp: 120, sf: 200, sd: 0.24, sn: 0.75, hd: 0.06, hf: 6000, dr: 1 },
+  acoustic: { n: 'Acoustic', kf: 62, kd: 0.22, kp: 120, sf: 200, sd: 0.24, sn: 0.75, hd: 0.06, hf: 6000, dr: 1 },
   lofi: { n: 'Lo-fi', kf: 55, kd: 0.25, kp: 90, sf: 170, sd: 0.2, sn: 0.6, hd: 0.05, hf: 5000, dr: 2, lo: 3500 },
-  industria: { n: 'Industriale', kf: 48, kd: 0.4, kp: 420, sf: 150, sd: 0.3, sn: 1, hd: 0.07, hf: 6500, dr: 6 }
+  industrial: { n: 'Industrial', kf: 48, kd: 0.4, kp: 420, sf: 150, sd: 0.3, sn: 1, hd: 0.07, hf: 6500, dr: 6 }
 }
 const cache = new Map<string, Float32Array>()
 export const DRUM_SR = 44100
-/** Suoni di batteria sintetizzati: niente campioni di terzi. */
+/** Synthesized drum sounds: no third-party samples. */
 export function drumWave(kit: string, pad: number): Float32Array {
   const id = kit + pad; let o = cache.get(id); if (o) return o
   const k = KITS[kit] ?? KITS.club, sr = DRUM_SR; let seed = pad * 7919 + 17; const rnd = () => (seed = (seed * 16807) % 2147483647) / 1073741823.5 - 1

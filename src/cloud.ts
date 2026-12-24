@@ -23,8 +23,8 @@ export const client = uid()
 
 export class ApiError extends Error { constructor(public status: number, m: string, public data: any) { super(m) } }
 export async function api<T = any>(method: string, path: string, body?: unknown, raw?: { blob: Blob; name: string }): Promise<T> {
-  const r = await fetch('api' + path, { method, credentials: 'same-origin', headers: { 'X-Freeband': '1', ...(raw ? { 'X-Name': encodeURIComponent(raw.name) } : body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: raw ? raw.blob : body !== undefined ? JSON.stringify(body) : undefined }).catch(() => { throw new ApiError(0, 'Server non raggiungibile: controlla la connessione', {}) })
-  const j = await r.json().catch(() => null); if (!r.ok || !j) { if (r.status === 401 && c.me && !path.startsWith('/auth')) set({ me: null }); throw new ApiError(r.status, j?.error ?? 'Il server non ha risposto', j ?? {}) } return j
+  const r = await fetch('api' + path, { method, credentials: 'same-origin', headers: { 'X-Freeband': '1', ...(raw ? { 'X-Name': encodeURIComponent(raw.name) } : body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, body: raw ? raw.blob : body !== undefined ? JSON.stringify(body) : undefined }).catch(() => { throw new ApiError(0, 'Can\'t reach the server. Check your connection', {}) })
+  const j = await r.json().catch(() => null); if (!r.ok || !j) { if (r.status === 401 && c.me && !path.startsWith('/auth')) set({ me: null }); throw new ApiError(r.status, j?.error ?? 'The server didn\'t respond', j ?? {}) } return j
 }
 export async function refresh() { try { set({ me: await api<Me>('GET', '/me'), server: true }) } catch (e) { const s = (e as ApiError).status; if (s === 401) set({ me: null, server: true }); else if (c.server === null) set({ server: false }) } }
 export async function start() {
@@ -33,20 +33,20 @@ export async function start() {
 }
 export const act = async <X>(f: () => Promise<X>, done?: string): Promise<X | undefined> => { try { const r = await f(); if (done) S.toast(done); return r } catch (e) { S.toast((e as Error).message) } }
 
-// ---------- audio: nome del file = impronta del contenuto ----------
+// ---------- audio: file name = content hash ----------
 const isSha = (f: string) => /^s_[0-9a-f]{64}$/.test(f)
 export const mapFiles = (p: Project, m: Map<string, string>): Project => { if (!m.size) return p; const w = (v: any): any => Array.isArray(v) ? v.map(w) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'file' && typeof x === 'string' ? m.get(x) ?? x : w(x)])) : v; return { ...p, tracks: w(p.tracks) } }
 const hashed = new Map<string, string>()
 async function rename(p: Project): Promise<Map<string, string>> {
   const m = new Map<string, string>()
-  for (const f of filesOf(p)) if (!isSha(f)) { let n = hashed.get(f); if (!n) { const r = await db.files.get(f); if (!r) throw new Error('Un file audio del progetto manca su questo dispositivo: rimuovi la clip vuota e riprova'); n = 's_' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', await r.blob.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join(''); await db.files.put({ ...r, id: n }); const b = buffers.get(f); if (b) buffers.set(n, b); hashed.set(f, n) } m.set(f, n) }
+  for (const f of filesOf(p)) if (!isSha(f)) { let n = hashed.get(f); if (!n) { const r = await db.files.get(f); if (!r) throw new Error('An audio file is missing on this device. Remove the empty clip and try again'); n = 's_' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', await r.blob.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join(''); await db.files.put({ ...r, id: n }); const b = buffers.get(f); if (b) buffers.set(n, b); hashed.set(f, n) } m.set(f, n) }
   return m
 }
 const sentFiles = new Set<string>()
 async function upload(id: string, p: Project, say?: (s: string) => void) {
   const l = [...filesOf(p)].map(f => f.slice(2)).filter(f => !sentFiles.has(id + f)); if (!l.length) return
   const { missing } = await api<{ missing: string[] }>('POST', `/projects/${id}/missing`, { files: l }); let i = 0
-  for (const h of missing) { say?.(`Carico l'audio ${++i} di ${missing.length}…`); const r = await db.files.get('s_' + h); if (!r) throw new Error('Un file audio manca su questo dispositivo'); await api('PUT', `/projects/${id}/files/${h}`, undefined, { blob: r.blob, name: r.name }) }
+  for (const h of missing) { say?.(`Uploading audio ${++i} of ${missing.length}…`); const r = await db.files.get('s_' + h); if (!r) throw new Error('An audio file is missing on this device'); await api('PUT', `/projects/${id}/files/${h}`, undefined, { blob: r.blob, name: r.name }) }
   l.forEach(h => sentFiles.add(id + h))
 }
 remote.get = async id => {
@@ -55,51 +55,51 @@ remote.get = async id => {
 }
 let preview = ''
 const wire = (p: Project): Project => ({ ...p, cloud: undefined, tracks: p.tracks.map(t => ({ ...t, monitor: undefined })) })
-/** Porta gli audio della versione corrente nell'account e restituisce il documento pronto da inviare. */
+/** Uploads the audio of the current version and returns the document ready to send. */
 async function ready(id: string, say?: (s: string) => void) { const m = await rename(S.getP()); if (m.size) S.mapAll(p => mapFiles(p, m)); const d = S.getP(); await upload(id, d, say); return d }
 const doc = async (id: string, n: number) => n ? sanitize((await api<{ doc: Project }>('GET', `/projects/${id}/revisions/${n}`)).doc) : newProject('')
 
-// ---------- revisioni ----------
-const guard = (f: () => Promise<unknown>) => S.busy('Salvataggio nell\'account…', f)
-export const publish = (band?: string) => guard(async () => { const p = S.getP(), { id } = await api<{ id: string }>('POST', '/projects', { name: p.name || 'Progetto', band }); try { const d = await ready(id, s => S.set({ busy: s })); const { n } = await api<{ n: number }>('POST', `/projects/${id}/revisions`, { doc: wire(d), note: 'Prima revisione', parent: 0, client }); if (S.getP().id !== p.id) return; S.setCloud({ id, rev: n, role: 'owner', dirty: S.getP() !== d, user: c.me!.user.id }) } catch (e) { await api('DELETE', '/projects/' + id).then(() => api('DELETE', '/projects/' + id)).catch(() => {}); throw e } await S.saveNow(); await refresh(); S.set({ side: 'collab' }); S.toast('Il progetto è nel tuo account') })
+// ---------- revisions ----------
+const guard = (f: () => Promise<unknown>) => S.busy('Saving to your account…', f)
+export const publish = (band?: string) => guard(async () => { const p = S.getP(), { id } = await api<{ id: string }>('POST', '/projects', { name: p.name || 'Project', band }); try { const d = await ready(id, s => S.set({ busy: s })); const { n } = await api<{ n: number }>('POST', `/projects/${id}/revisions`, { doc: wire(d), note: 'First revision', parent: 0, client }); if (S.getP().id !== p.id) return; S.setCloud({ id, rev: n, role: 'owner', dirty: S.getP() !== d, user: c.me!.user.id }) } catch (e) { await api('DELETE', '/projects/' + id).then(() => api('DELETE', '/projects/' + id)).catch(() => {}); throw e } await S.saveNow(); await refresh(); S.set({ side: 'collab' }); S.toast('The project is in your account') })
 export const saveRevision = (note: string) => guard(async () => {
   for (let i = 0; i < 4; i++) {
     const cl = S.getP().cloud!, d = await ready(cl.id, s => S.set({ busy: s }))
-    try { const { n } = await api<{ n: number }>('POST', `/projects/${cl.id}/revisions`, { doc: wire(d), note, parent: S.getP().cloud!.rev, client }); const now = S.getP(); if (now.cloud?.id !== cl.id) return; S.setCloud({ ...now.cloud, rev: n, dirty: diff(wire(d), wire(now)) !== null }); set({ head: Math.max(c.head, n) }); await loadInfo(); S.toast(`Revisione ${n} salvata`); return } catch (e) { if ((e as ApiError).status !== 409) throw e; await pull() }
-  } throw new Error('Il progetto sta cambiando troppo in fretta: riprova fra un momento')
+    try { const { n } = await api<{ n: number }>('POST', `/projects/${cl.id}/revisions`, { doc: wire(d), note, parent: S.getP().cloud!.rev, client }); const now = S.getP(); if (now.cloud?.id !== cl.id) return; S.setCloud({ ...now.cloud, rev: n, dirty: diff(wire(d), wire(now)) !== null }); set({ head: Math.max(c.head, n) }); await loadInfo(); S.toast(`Revision ${n} saved`); return } catch (e) { if ((e as ApiError).status !== 409) throw e; await pull() }
+  } throw new Error('The project is changing too fast. Try again in a moment')
 })
-/** Porta qui l'ultima revisione, fondendo le modifiche locali non ancora salvate. */
+/** Pulls the latest revision, merging local changes that are not saved yet. */
 export async function pull() {
   const cl = S.getP().cloud; if (!cl) return; const i = await api<Info>('GET', '/projects/' + cl.id); if (i.head <= cl.rev) return
   const [base, head] = await Promise.all([doc(cl.id, cl.rev), doc(cl.id, i.head)]), p = S.getP(); if (p.cloud?.id !== cl.id) return
   const r = p.cloud.dirty ? merge3(wire(base), wire(p), head) : { doc: head, kept: [] }, o = diff(wire(p), wire(r.doc)); if (o) S.mapAll(x => apply(x, o)); S.setCloud({ ...S.getP().cloud!, rev: i.head, dirty: diff(head, wire(S.getP())) !== null }); set({ head: i.head })
-  S.toast(r.kept.length ? `Aggiornato alla revisione ${i.head}. Modificate da entrambi, ho tenuto le due versioni: ${r.kept.join(', ')}` : `Aggiornato alla revisione ${i.head}`)
+  S.toast(r.kept.length ? `Updated to revision ${i.head}. Modificate da entrambi, ho tenuto le due versioni: ${r.kept.join(', ')}` : `Updated to revision ${i.head}`)
 }
-export const openCloud = (id: string) => S.busy('Apertura…', async () => {
+export const openCloud = (id: string) => S.busy('Opening…', async () => {
   const me = c.me!.user.id, local = (await db.projects.all()).find(p => p.cloud?.id === id && p.cloud.user === me), i = await api<Info>('GET', '/projects/' + id)
   if (local) { await S.openProject({ ...local, cloud: { ...local.cloud!, role: i.role } }); await pull(); return }
   const d = await doc(id, i.head), p: Project = { ...newProject(i.name), ...d, id: uid(), created: Date.now(), updated: Date.now(), cloud: { id, rev: i.head, role: i.role, dirty: false, user: me } }; await db.projects.put(p); await S.openProject(p)
 })
-export const restore = (n: number) => S.busy('Ripristino…', async () => { const cl = S.getP().cloud!, d = await doc(cl.id, n), o = diff(wire(S.getP()), wire(d)); if (!o) { S.toast('Il progetto è già uguale a questa revisione'); return } S.edit(p => { const x = apply(p, o); Object.assign(p, x) }); S.toast(`Revisione ${n} ripristinata. Salva per condividerla, o annulla per tornare indietro`) })
-export const fork = (id: string, rev?: number) => S.busy('Creo la copia…', async () => { const r = await api<{ id: string }>('POST', `/projects/${id}/fork`, { rev }); await refresh(); return r.id }).then(i => { if (i) return openCloud(i) })
-export const listen = (n: number) => S.busy('Preparo l\'ascolto…', async () => { const { render } = await import('./audio/engine'), id = S.getP().cloud!.id; preview = id; const b = await render(await doc(id, n)); engine.stop(); await engine.preview((x, out) => { const s = x.createBufferSource(); s.buffer = b; s.connect(out); s.start() }) })
+export const restore = (n: number) => S.busy('Restoring…', async () => { const cl = S.getP().cloud!, d = await doc(cl.id, n), o = diff(wire(S.getP()), wire(d)); if (!o) { S.toast('The project already matches this revision'); return } S.edit(p => { const x = apply(p, o); Object.assign(p, x) }); S.toast(`Revision ${n} restored. Save to share it, or undo to go back`) })
+export const fork = (id: string, rev?: number) => S.busy('Making a copy…', async () => { const r = await api<{ id: string }>('POST', `/projects/${id}/fork`, { rev }); await refresh(); return r.id }).then(i => { if (i) return openCloud(i) })
+export const listen = (n: number) => S.busy('Preparing playback…', async () => { const { render } = await import('./audio/engine'), id = S.getP().cloud!.id; preview = id; const b = await render(await doc(id, n)); engine.stop(); await engine.preview((x, out) => { const s = x.createBufferSource(); s.buffer = b; s.connect(out); s.start() }) })
 export async function loadInfo() { const id = S.getP().cloud?.id; if (!id || !c.me) return; try { const i = await api<Info>('GET', '/projects/' + id); if (S.getP().cloud?.id !== id) return; set({ info: i, head: i.head, roomLive: i.live }); if (S.getP().cloud!.role !== i.role) S.setCloud({ ...S.getP().cloud!, role: i.role }) } catch (e) { if ((e as ApiError).status === 404) set({ info: null }) } }
 
-// ---------- stanza: presenze e sessione live ----------
+// ---------- room: presence and live session ----------
 let es: EventSource | undefined, room = '', want = false, shadow: Project | null = null, sent: Project | null = null, sending = false, opN = 0
 const flying = new Map<string, number>(), clearLive = () => { shadow = sent = null; flying.clear() }
 function connect(id: string) {
   disconnect(); room = id; es = new EventSource(`api/projects/${id}/events/${client}`)
   const on = (t: string, f: (d: any) => void) => es!.addEventListener(t, e => { if (room === id) f(JSON.parse((e as MessageEvent).data)) })
   on('hello', d => { set({ online: true, head: d.head }); loadInfo(); if (want) enter() }); on('presence', d => set({ peers: d.people.filter((x: Peer) => x.client !== client), roomLive: d.live })); on('info', () => loadInfo())
-  on('rev', d => { set({ head: d.head }); const cl = S.getP().cloud; if (cl && c.live) S.setCloud({ ...cl, rev: Math.max(cl.rev, d.head), dirty: cl.dirty && d.client !== client }); loadInfo(); if (d.by && d.client !== client) S.toast(`${d.by} ha salvato la revisione ${d.head}`) })
-  on('state', d => { const their = sanitize(d.doc), mine = wire(S.getP()), r = shadow ? merge3(shadow, mine, their) : { doc: their, kept: [] as string[] }, o = diff(mine, wire(r.doc)); if (o) S.mapAll(p => apply(p, o)); flying.clear(); shadow = their; sent = their; set({ live: true }); if (r.kept.length) S.toast(`Modificate da entrambi, ho tenuto le due versioni: ${r.kept.join(', ')}`); push() })
+  on('rev', d => { set({ head: d.head }); const cl = S.getP().cloud; if (cl && c.live) S.setCloud({ ...cl, rev: Math.max(cl.rev, d.head), dirty: cl.dirty && d.client !== client }); loadInfo(); if (d.by && d.client !== client) S.toast(`${d.by} saved revision ${d.head}`) })
+  on('state', d => { const their = sanitize(d.doc), mine = wire(S.getP()), r = shadow ? merge3(shadow, mine, their) : { doc: their, kept: [] as string[] }, o = diff(mine, wire(r.doc)); if (o) S.mapAll(p => apply(p, o)); flying.clear(); shadow = their; sent = their; set({ live: true }); if (r.kept.length) S.toast(`Changed on both sides, so both versions were kept: ${r.kept.join(', ')}`); push() })
   on('op', d => {
     if (!shadow || !sent) return; const o: Op = { set: d.set, tracks: d.tracks?.map(cleanTrack), del: d.del, order: d.order }; shadow = apply(shadow, o)
     if (d.client === client) { for (const k of keysOf(o)) { const n = (flying.get(k) ?? 1) - 1; n > 0 ? flying.set(k, n) : flying.delete(k) } return }
     const x = without(o, k => flying.has(k)); sent = apply(sent, x); S.mapAll(p => apply(p, x))
   })
-  on('gone', () => { want = false; disconnect(); set({ info: null, live: false }); S.toast('Non hai più accesso a questo progetto. Resta la copia su questo dispositivo') })
+  on('bye', () => refresh()); on('gone', () => { want = false; disconnect(); set({ info: null, live: false }); S.toast('You no longer have access to this project. The copy on this device stays') })
   es.onerror = () => { set({ online: false, peers: [] }); if (es?.readyState === EventSource.CLOSED) { es = undefined; setTimeout(() => { if (room === id && !es && c.me) connectKeep(id) }, 3000) } }
 }
 function disconnect() { es?.close(); es = undefined; room = ''; clearLive(); set({ peers: [], live: false, roomLive: false, online: false }) }
@@ -114,7 +114,7 @@ function push(): Promise<void> | void {
   const o = diff(sent, wire(S.getP())); if (!o) return; sending = true; const id = room
   return (async () => {
     try { const d = wire(await ready(id)); if (!sent) return; const x = diff(sent, d); if (!x) return; keysOf(x).forEach(k => flying.set(k, (flying.get(k) ?? 0) + 1)); sent = d; await api('POST', `/projects/${id}/op/${client}`, { ...x, id: ++opN }) }
-    catch (e) { if (want && room === id) { S.toast('Sessione live interrotta, mi ricollego: ' + (e as Error).message); setTimeout(() => { if (room === id && want) connectKeep(id) }, 1500) } } finally { sending = false; if (want && sent && c.online) pushT = window.setTimeout(push, 120) }
+    catch (e) { if (want && room === id) { S.toast('Live session interrupted, reconnecting: ' + (e as Error).message); setTimeout(() => { if (room === id && want) connectKeep(id) }, 1500) } } finally { sending = false; if (want && sent && c.online) pushT = window.setTimeout(push, 120) }
   })()
 }
 function connectKeep(id: string) { const s = shadow; connect(id); shadow = s }
@@ -126,4 +126,4 @@ setInterval(() => { if (!room || !c.online || !c.peers.length) return; const b =
 // ---------- account ----------
 export async function logout(wipe: boolean) { const me = c.me?.user.id; await api('POST', '/auth/logout'); set({ me: null, info: null }); if (wipe) for (const p of await db.projects.all()) if (p.cloud?.user === me) await removeProject(p); dispatchEvent(new Event('fb-projects')) }
 export const unsaved = async () => (await db.projects.all()).filter(p => p.cloud?.user === c.me?.user.id && p.cloud?.dirty).map(p => p.name)
-export const linkFor = (t: string) => `${location.href.split('#')[0]}#invito=${t}`
+export const linkFor = (t: string) => `${location.href.split('#')[0]}#invite=${t}`

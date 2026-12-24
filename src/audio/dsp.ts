@@ -1,4 +1,4 @@
-/** Algoritmi puri (niente Web Audio): girano nel worker e nei test. */
+/** Pure algorithms (no Web Audio): they run in the worker and in tests. */
 export type Chs = Float32Array[]
 export const mono = (c: Chs) => { if (c.length === 1) return c[0]; const o = new Float32Array(c[0].length); for (const ch of c) for (let i = 0; i < o.length; i++) o[i] += ch[i] / c.length; return o }
 
@@ -11,7 +11,7 @@ export function resample(x: Float32Array, ratio: number): Float32Array {
   }
   return o
 }
-/** WSOLA: cambia la durata di `factor` volte senza toccare l'intonazione. */
+/** WSOLA: changes duration by `factor` without touching pitch. */
 export function stretch(chs: Chs, factor: number): Chs {
   if (Math.abs(factor - 1) < 1e-4) return chs
   const N = 2048, H = N / 2, S = 600, m = mono(chs), len = m.length
@@ -60,13 +60,13 @@ export function detectBpm(chs: Chs, sr: number): number {
     const s = (ac(l) + 0.5 * ac(l * 2) + 0.5 * ac(l * 4)) * w
     if (s > bs) { bs = s; best = b }
   }
-  // rifinitura su multipli lunghi: errore piccolo anche su brani interi
+  // refine on long multiples: small error even on whole songs
   let fine = best; bs = -Infinity
   for (let b = best - 1.5; b <= best + 1.5; b += 0.05) { const l = (60 * fr) / b, s = ac(l * 4) + ac(l * 8) + ac(l * 16); if (s > bs) { bs = s; fine = b } }
   return Math.abs(fine - Math.round(fine)) < 0.2 ? Math.round(fine) : Math.round(fine * 10) / 10
 }
 
-/** YIN: frequenza fondamentale di un frame, 0 se non intonato. */
+/** YIN: fundamental frequency of a frame, 0 if unpitched. */
 export function yin(x: Float32Array, at: number, sr: number, fmin = 70, fmax = 1000): number {
   const L = Math.floor(sr / fmin), l0 = Math.floor(sr / fmax), W = L
   if (at + W + L >= x.length) return 0
@@ -81,7 +81,7 @@ export function yin(x: Float32Array, at: number, sr: number, fmin = 70, fmax = 1
   }
   return 0
 }
-/** Converte una melodia monofonica (voce, basso…) in note; tempi in secondi. */
+/** Converts a monophonic melody (voice, bass…) to notes; times in seconds. */
 export function toNotes(chs: Chs, sr: number): { p: number; s: number; d: number; v: number }[] {
   const q = Math.max(1, Math.round(sr / 12000)), src = mono(chs), r = sr / q, x = new Float32Array(Math.floor(src.length / q))
   for (let i = 0; i < x.length; i++) { let s = 0; for (let j = 0; j < q; j++) s += src[i * q + j]; x[i] = s / q }
@@ -97,7 +97,7 @@ export function toNotes(chs: Chs, sr: number): { p: number; s: number; d: number
   return out
 }
 
-/** Loudness integrata (ITU-R BS.1770, con gating). */
+/** Integrated loudness (ITU-R BS.1770, gated). */
 export function lufs(chs: Chs, sr: number): number {
   const bq = (x: Float32Array, b: number[], a: number[]) => { const o = new Float32Array(x.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let i = 0; i < x.length; i++) { const v = b[0] * x[i] + b[1] * x1 + b[2] * x2 - a[0] * y1 - a[1] * y2; x2 = x1; x1 = x[i]; y2 = y1; y1 = v; o[i] = v } return o }
   const k = (x: Float32Array) => {
@@ -125,8 +125,8 @@ export function fft(re: Float32Array, im: Float32Array, inv = false) {
 }
 const median = (a: Float32Array, n: number) => { for (let i = 1; i < n; i++) { const v = a[i]; let j = i - 1; while (j >= 0 && a[j] > v) { a[j + 1] = a[j]; j-- } a[j + 1] = v } return a[n >> 1] }
 /**
- * Separazione stimata in [voce, batteria, basso, altro] con maschere spettrali
- * (armonico/percussivo + posizione al centro). Le quattro parti sommate ridanno l'originale.
+ * Estimated separation into [vocals, drums, bass, other] with spectral masks
+ * (harmonic/percussive + centre position). The four parts sum back to the original.
  */
 export function split(chs: Chs, sr: number, progress?: (p: number) => void): Chs[] {
   const N = 2048, H = 512, B = N / 2 + 1, L = chs[0], R = chs[1] ?? chs[0], len = L.length, T = Math.ceil(len / H) + 4
@@ -157,7 +157,7 @@ export function split(chs: Chs, sr: number, progress?: (p: number) => void): Chs
 }
 
 export const EQ_BANDS = [90, 250, 700, 2000, 5000, 11000]
-/** Confronta la stessa voce prima e dopo: stima l'EQ e quanta compressione è stata usata. */
+/** Compares the same vocal before and after: estimates the EQ and how much compression was used. */
 export function matchTone(dry: Chs, wet: Chs, sr: number) {
   const bands = (x: Float32Array) => {
     const N = 4096, e = EQ_BANDS.map(() => 0)
