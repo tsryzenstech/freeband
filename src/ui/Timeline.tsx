@@ -5,6 +5,7 @@ import { midiOf, save, wav } from '../audio/export'
 import { chans } from '../audio/work'
 import * as S from '../store'
 import { barBeats, clamp, COLORS, endBeat, newClip, uid, type Clip, type Project, type Track } from '../types'
+import { Peers } from './Cloud'
 import { Btn, Icon, drag, menu, rms, useRaf } from './bits'
 export const ROW = 82, AUTO = 58
 const ICON = { audio: 'mic', instrument: 'inst', drums: 'drum', sampler: 'grid', looper: 'loop' } as const
@@ -108,7 +109,7 @@ export function Timeline() {
       <div className="rrow"><div className="corner"><button className="add" onClick={addMenu}><Icon n="plus" s={17} />Aggiungi traccia</button></div><div className="ruler" onPointerDown={ruler} title="Trascina in alto per creare un loop, in basso per spostare il cursore">{Array.from({ length: Math.ceil(beats / bar / every) }, (_, i) => <span key={i} style={{ left: i * every * bar * z }}>{i * every + 1}</span>)}<div className={`lreg ${p.loop.on ? 'on' : ''}`} style={{ left: p.loop.a * z, width: (p.loop.b - p.loop.a) * z }}><i onPointerDown={e => edge(e, 'a')} /><i onPointerDown={e => edge(e, 'b')} /></div></div></div>
       {p.tracks.map((t, i) => <div className={`trow ${u.track === t.id ? 'sel' : ''}`} key={t.id}><Head t={t} i={i} p={p} /><div className="lanes" style={{ backgroundSize: `${bar * z}px 100%, ${(z >= 14 ? 1 : bar) * z}px 100%` }}><div className="lane" data-lane={t.id} style={{ height: ROW }} onPointerDown={e => lane(e, t)} onDoubleClick={e => dbl(e, t)} onContextMenu={e => { if (e.target === e.currentTarget) menu(e, [{ n: 'Incolla qui', off: !S.hasBoard(), f: () => { S.set({ track: t.id }); S.paste(beatAt(e)) } }, { n: 'Importa file…', f: () => pick(f => S.importFiles(f, S.snap(beatAt(e)), t.id)) }]) }}>{t.clips.map(c => <ClipView key={c.id} c={c} t={t} z={z} sel={u.clips.includes(c.id)} bpm={p.bpm} />)}</div>{t.autoShow && <AutoLane t={t} z={z} W={W} />}</div></div>)}
       <div className="empty" style={{ width: `min(100%, 100vw)` }}>{p.tracks.length ? <p>Trascina qui file audio o MIDI per creare nuove tracce.</p> : <><h2>Da dove cominciamo?</h2><div className="starts"><button onClick={() => S.addTrack('audio')}><Icon n="mic" s={28} />Registra la voce</button><button onClick={() => S.addTrack('drums')}><Icon n="drum" s={28} />Crea un beat</button><button onClick={() => S.addTrack('instrument')}><Icon n="inst" s={28} />Suona uno strumento</button><button onClick={() => S.set({ side: 'ideas' })}><Icon n="idea" s={28} />Genera un'idea</button></div><p>Oppure trascina qui i tuoi file audio e MIDI.</p></>}</div>
-      <div className="phbox" style={{ left: HW }}><div className="ph" ref={ph} /><div className="recbox" ref={rec} style={{ height: ROW }} />{box && <div className="marq" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}</div>
+      <div className="phbox" style={{ left: HW }}><Peers z={z} /><div className="ph" ref={ph} /><div className="recbox" ref={rec} style={{ height: ROW }} />{box && <div className="marq" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} />}</div>
     </div></div>
 }
 export { buffers }

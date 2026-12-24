@@ -2,7 +2,9 @@ import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/figtree'
 import './style.css'
+import { start } from './cloud'
 import { App } from './ui/App'
+start()
 createRoot(document.getElementById('root')!).render(<App />)
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   // al primo avvio la pagina è già caricata senza service worker: le risorse usate si salvano direttamente
