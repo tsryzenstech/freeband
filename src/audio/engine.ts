@@ -10,13 +10,15 @@ import type { Chs } from './dsp'
 // ---------- archivio dei buffer decodificati ----------
 export const buffers = new Map<string, AudioBuffer>()
 const loading = new Map<string, Promise<AudioBuffer | undefined>>(), derived = new Map<string, AudioBuffer | null>()
+/** Recupera dall'account un file che manca su questo dispositivo. */
+export const remote: { get?: (id: string) => Promise<{ id: string; name: string; blob: Blob } | undefined> } = {}
 let decodeCtx: OfflineAudioContext | undefined
 const offCtx = () => (decodeCtx ??= new OfflineAudioContext(2, 1, 48000))
 export const decode = (b: ArrayBuffer) => offCtx().decodeAudioData(b)
 export function loadFile(id: string): Promise<AudioBuffer | undefined> {
   const h = buffers.get(id); if (h) return Promise.resolve(h)
   let l = loading.get(id)
-  if (!l) { l = db.files.get(id).then(async f => { if (!f) return; const b = await decode(await f.blob.arrayBuffer()); buffers.set(id, b); return b }).finally(() => loading.delete(id)); loading.set(id, l) }
+  if (!l) { l = db.files.get(id).then(async f => { f ??= await remote.get?.(id); if (!f) return; const b = await decode(await f.blob.arrayBuffer()); buffers.set(id, b); return b }).finally(() => loading.delete(id)); loading.set(id, l) }
   return l
 }
 const plain = (c: Clip) => Math.abs((c.stretch ?? 1) - 1) < 1e-4 && !c.pitch && !c.reverse

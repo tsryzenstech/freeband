@@ -1,6 +1,6 @@
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
 import { db, filesOf } from '../db'
-import { uid, type Clip, type Note, type Preset, type Project, type Track } from '../types'
+import { COLORS, SCALES, uid, type Clip, type Note, type Preset, type Project, type Track } from '../types'
 import { writeMidi } from '../midi'
 import { PACKS, PART_LEN, partInst, pattern } from './packs'
 import { buffers, render } from './engine'
@@ -56,8 +56,14 @@ export async function stems(p: Project, wet: boolean, prog: (s: string) => void)
   for (const t of p.tracks.filter(t => t.clips.length)) { prog(`Stem ${++i}: ${t.name}`); const b = await render(p, { track: t.id, raw: !wet }); z[`${String(i).padStart(2, '0')} ${t.name.replace(/[\\/:*?"<>|]/g, '_')}.wav`] = new Uint8Array(await wav(chans(b), b.sampleRate).arrayBuffer()) }
   z['midi.mid'] = new Uint8Array(await midiOf(p).arrayBuffer()); return new Blob([zipSync(z, { level: 0 }) as BlobPart], { type: 'application/zip' })
 }
+/** Ripulisce un documento scritto da altri: effetti sconosciuti e colori che non sono colori. */
+export function sanitize(p: Project): Project {
+  const fx = (l: unknown) => (Array.isArray(l) ? l : []).filter(f => f && Object.hasOwn(FX, f.type)).map(f => ({ ...f, params: { ...f.params } })), bus = (b: any, name: string) => ({ name: String(b?.name ?? name), vol: Number(b?.vol ?? 1) || 0, fx: fx(b?.fx) })
+  return { ...p, name: String(p.name ?? 'Progetto'), lyrics: String(p.lyrics ?? ''), bpm: Math.max(30, Math.min(300, Number(p.bpm) || 120)), sig: Array.isArray(p.sig) ? p.sig : [4, 4], loop: p.loop ?? { on: false, a: 0, b: 16 }, scale: SCALES[p.scale] ? p.scale : 0, key: Number(p.key) || 0, master: bus(p.master, 'Master'), aux: [bus(p.aux?.[0], 'Aux A'), bus(p.aux?.[1], 'Aux B')], tracks: p.tracks.map(cleanTrack) }
+}
+export const cleanTrack = (t: Track): Track => ({ ...t, name: String(t.name), monitor: undefined, color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : COLORS[0], fx: t.fx.filter(f => f && Object.hasOwn(FX, f.type)), sends: Array.isArray(t.sends) ? t.sends : [0, 0], auto: t.auto && typeof t.auto === 'object' ? t.auto : {} })
 export async function packProject(p: Project) {
-  const z: Record<string, Uint8Array> = { 'project.json': strToU8(JSON.stringify({ format: 'freeband', version: 1, project: p })) }, names: Record<string, string> = {}
+  const z: Record<string, Uint8Array> = { 'project.json': strToU8(JSON.stringify({ format: 'freeband', version: 1, project: { ...p, cloud: undefined } })) }, names: Record<string, string> = {}
   for (const id of filesOf(p)) { const f = await db.files.get(id); if (f) { z['audio/' + id] = new Uint8Array(await f.blob.arrayBuffer()); names[id] = f.name } }
   z['files.json'] = strToU8(JSON.stringify(names)); return new Blob([zipSync(z, { level: 1 }) as BlobPart], { type: 'application/zip' })
 }
@@ -67,7 +73,7 @@ export async function unpackProject(b: ArrayBuffer): Promise<Project | undefined
   const names = z['files.json'] ? JSON.parse(strFromU8(z['files.json'])) : {}, map: Record<string, string> = {}
   for (const k of Object.keys(z)) if (k.startsWith('audio/')) { const o = k.slice(6), id = uid(); map[o] = id; await db.files.put({ id, name: names[o] ?? o, blob: new Blob([z[k] as BlobPart]) }) }
   const p = JSON.parse(JSON.stringify(j.project), (k, v) => k === 'file' && typeof v === 'string' ? map[v] ?? v : v) as Project
-  for (const t of p.tracks) t.fx = t.fx.filter(f => FX[f.type]); return { ...p, id: uid(), updated: Date.now() }
+  return { ...sanitize(p), id: uid(), updated: Date.now(), cloud: undefined }
 }
 export const packPreset = (p: Preset) => new Blob([JSON.stringify({ format: 'freeband-preset', version: 1, name: p.name, fx: p.fx.map(({ type, on, params }) => ({ type, on, params })) }, null, 2)], { type: 'application/json' })
 export function unpackPreset(s: string): Preset { const j = JSON.parse(s); if (j.format !== 'freeband-preset' || !Array.isArray(j.fx)) throw new Error('Preset non riconosciuto'); return { id: uid(), name: String(j.name || 'Preset importato'), group: 'I miei preset', user: true, fx: j.fx.filter((f: any) => FX[f.type]).map((f: any) => ({ id: uid(), type: f.type, on: f.on !== false, params: Object.fromEntries(FX[f.type].p.map(d => [d.k, Math.max(d.min, Math.min(d.max, Number(f.params?.[d.k] ?? d.def) || 0))])) })) } }

@@ -37,7 +37,10 @@ export interface Project {
   tracks: Track[]; master: Bus; aux: [Bus, Bus]
   loop: { on: boolean; a: number; b: number }
   lyrics: string; created: number; updated: number
+  /** Legame con la copia nell'account; non fa parte del documento condiviso. */
+  cloud?: { id: string; rev: number; role: Role; dirty: boolean; user: string }
 }
+export type Role = 'viewer' | 'editor' | 'owner'
 export interface Preset { id: string; name: string; group: string; fx: Fx[]; user?: boolean }
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-3)

@@ -13,7 +13,7 @@ let bad = 0; const ok = (c, n, x = '') => { console.log((c ? '✓ ' : '✗ ') + 
   const br = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] })
   try {
     const cx = await br.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['microphone'], acceptDownloads: true }), pg = await cx.newPage(), errs = []
-    pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => m.type() === 'error' && errs.push(m.text())); pg.on('dialog', d => d.accept(d.defaultValue()))
+    pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => m.type() === 'error' && !m.location().url.endsWith('/api/health') && errs.push(m.text())); pg.on('dialog', d => d.accept(d.defaultValue()))
     const shot = n => pg.screenshot({ path: path.join(out, n + '.png') }), state = f => pg.evaluate(`(async()=>{const S=await import('/src/store.ts'),E=await import('/src/audio/engine.ts');return (${f})(S,E)})()`)
     await pg.goto(url); await pg.waitForSelector('.hero'); await shot('1-home')
 

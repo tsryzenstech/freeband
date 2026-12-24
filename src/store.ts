@@ -11,8 +11,8 @@ import { barBeats, clamp, newClip, newProject, newTrack, uid, type Clip, type No
 setAutoFreeze(false)
 export type Panel = 'clip' | 'fx' | 'inst' | 'mix' | null
 export interface UI {
-  view: 'home' | 'studio'; track?: string; clips: string[]; panel: Panel; side: 'sounds' | 'ideas' | 'lyrics' | 'tuner' | null
-  zoom: number; snap: number; dialog: null | 'export' | 'migrate' | 'versions' | 'settings' | 'keys' | 'master'; keys: boolean; octave: number
+  view: 'home' | 'studio'; track?: string; clips: string[]; panel: Panel; side: 'sounds' | 'ideas' | 'lyrics' | 'tuner' | 'collab' | null
+  zoom: number; snap: number; dialog: null | 'export' | 'migrate' | 'versions' | 'settings' | 'keys' | 'master' | 'save' | 'account'; keys: boolean; octave: number
   metro: boolean; countIn: boolean; mic: string; offset: number; busy: string; toast: string; light: boolean; saved: boolean; fxTarget: 'track' | 'master' | 'aux0' | 'aux1'
 }
 const prefs = () => { try { return JSON.parse(localStorage.getItem('freeband') || '{}') } catch { return {} } }
@@ -23,6 +23,7 @@ export const useUI = () => useSyncExternalStore(sub, () => ui)
 export const useProject = () => useSyncExternalStore(sub, () => proj)
 export const getUI = () => ui
 export const getP = () => proj
+export const subscribe = sub
 export const canUndo = () => past.length > 0, canRedo = () => future.length > 0
 let tt = 0
 export function set(u: Partial<UI>) {
@@ -34,13 +35,17 @@ export const toast = (t: string) => set({ toast: t })
 let timer = 0
 function changed() { engine.load(proj); ui = { ...ui, saved: false }; clearTimeout(timer); timer = window.setTimeout(saveNow, 700); emit() }
 export async function saveNow() { clearTimeout(timer); if (ui.saved) return; const p = proj; try { await db.projects.put({ ...p, updated: Date.now() }); if (p === proj) set({ saved: true }) } catch (e) { toast('Salvataggio non riuscito: ' + (e as Error).message) } }
+const dirty = (n: Project) => n !== proj && proj.cloud ? { ...n, cloud: { ...proj.cloud, dirty: true } } : n
+/** Applica un aggiornamento esterno anche alla cronologia: annullare non cancella il lavoro degli altri. */
+export function mapAll(f: (p: Project) => Project) { proj = f(proj); past = past.map(f); future = future.map(f); tag = ''; changed(); const ids = new Set(proj.tracks.flatMap(t => t.clips.map(c => c.id))); set({ clips: ui.clips.filter(i => ids.has(i)), track: proj.tracks.some(t => t.id === ui.track) ? ui.track : proj.tracks[0]?.id }) }
+export function setCloud(c: Project['cloud']) { proj = { ...proj, cloud: c }; changed() }
 /** Modifica il progetto. Modifiche ravvicinate con lo stesso `key` contano come un solo passo di annulla. */
 export function edit(f: (p: Project) => void, key = '') {
-  const n = produce(proj, d => { f(d as Project) }); if (n === proj) return
+  const n = dirty(produce(proj, d => { f(d as Project) })); if (n === proj) return
   if (!key || key !== tag || Date.now() - tagAt > 1200) { past.push(proj); if (past.length > 200) past.shift() } tag = key; tagAt = Date.now(); future = []; proj = n; changed()
 }
-export function undo() { const x = past.pop(); if (x) { future.push(proj); proj = x; tag = ''; changed() } }
-export function redo() { const x = future.pop(); if (x) { past.push(proj); proj = x; tag = ''; changed() } }
+export function undo() { const x = past.pop(); if (x) { future.push(proj); proj = dirty(x); tag = ''; changed() } }
+export function redo() { const x = future.pop(); if (x) { past.push(proj); proj = dirty(x); tag = ''; changed() } }
 export const T = (p: Project, id?: string) => p.tracks.find(t => t.id === id)
 export const editTrack = (id: string, f: (t: Track) => void, key = '') => edit(p => { const t = T(p, id); if (t) f(t) }, key)
 export const findClip = (p: Project, id: string) => { for (const t of p.tracks) { const c = t.clips.find(c => c.id === id); if (c) return { t, c } } }
