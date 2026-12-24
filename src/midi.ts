@@ -3,9 +3,9 @@ export interface MidiTrack { name: string; drums: boolean; notes: Note[] }
 export function parseMidi(buf: ArrayBuffer): { bpm: number; sig?: [number, number]; tracks: MidiTrack[] } {
   const d = new DataView(buf); let o = 0
   const str = (n: number) => { let s = ''; while (n--) s += String.fromCharCode(d.getUint8(o++)); return s }
-  if (str(4) !== 'MThd') throw new Error('Non è un file MIDI valido')
+  if (str(4) !== 'MThd') throw new Error('Not a valid MIDI file')
   const hl = d.getUint32(o); const nt = d.getUint16(o + 6), div = d.getUint16(o + 8); o += 4 + hl
-  if (div & 0x8000) throw new Error('Formato MIDI SMPTE non supportato')
+  if (div & 0x8000) throw new Error('SMPTE MIDI format isn\'t supported')
   let bpm = 0, sig: [number, number] | undefined; const tracks: MidiTrack[] = []
   for (let t = 0; t < nt && o + 8 <= d.byteLength; t++) {
     const id = str(4), len = d.getUint32(o); o += 4; const end = Math.min(o + len, d.byteLength); if (id !== 'MTrk') { o = end; continue }
@@ -19,7 +19,7 @@ export function parseMidi(buf: ArrayBuffer): { bpm: number; sig?: [number, numbe
       if (ty === 9 && b) { const n = { p: a, s: q, d: 0.1, v: b / 127 }; if (!chs.has(ch)) chs.set(ch, []); chs.get(ch)!.push(n); open.set(k, [...(open.get(k) ?? []), n]) }
       else if (ty === 8 || ty === 9) { const n = open.get(k)?.shift(); if (n) n.d = Math.max(0.02, q - n.s) }
     }
-    o = end; for (const [ch, notes] of chs) tracks.push({ name: name || `Traccia ${tracks.length + 1}`, drums: ch === 9, notes })
+    o = end; for (const [ch, notes] of chs) tracks.push({ name: name || `Track ${tracks.length + 1}`, drums: ch === 9, notes })
   }
   return { bpm: Math.round((bpm || 120) * 100) / 100, sig, tracks }
 }

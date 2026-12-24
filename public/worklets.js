@@ -1,4 +1,4 @@
-// Processori AudioWorklet di FreeBand
+// FreeBand AudioWorklet processors
 const P = (name, d, min, max) => ({ name, defaultValue: d, minValue: min, maxValue: max, automationRate: 'k-rate' })
 const db = x => 20 * Math.log10(x + 1e-9), lin = d => Math.pow(10, d / 20)
 
@@ -46,7 +46,7 @@ class Dyn extends AudioWorkletProcessor {
 }
 registerProcessor('fb-dyn', Dyn)
 
-// Correttore/trasportatore: testina di lettura che salta di periodi interi (niente "voce robot" involontaria)
+// Pitch corrector/shifter: a read head that jumps by whole periods (no accidental "robot voice")
 class Pitch extends AudioWorkletProcessor {
   static get parameterDescriptors() { return [P('mask', 4095, 0, 4095), P('speed', 20, 0, 500), P('amt', 100, 0, 100), P('semi', 0, -24, 24), P('deg', 0, -14, 14), P('mix', 100, 0, 100)] }
   constructor() { super(); this.N = 16384; this.b = [new Float32Array(this.N), new Float32Array(this.N)]; this.m = new Float32Array(4096); this.mw = 0; this.w = 0; this.acc = 0; this.an = 0; this.q = Math.max(1, Math.round(sampleRate / 12000)); this.r = sampleRate / this.q; this.base = Math.floor(sampleRate * 0.012); this.d = this.base; this.d2 = 0; this.x = 0; this.per = sampleRate * 0.01; this.semi = 0; this.f = 0; this.t = 0 }

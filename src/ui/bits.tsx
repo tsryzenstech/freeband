@@ -13,7 +13,7 @@ export function Btn({ i, label, on, text, ...r }: { i?: string; label: string; o
 
 const toX = (d: PDef, v: number) => d.log ? Math.log(v / d.min) / Math.log(d.max / d.min) : (v - d.min) / (d.max - d.min)
 const fromX = (d: PDef, x: number) => { x = clamp(x, 0, 1); const v = d.log ? d.min * (d.max / d.min) ** x : d.min + x * (d.max - d.min), s = d.step ?? (d.max - d.min > 30 ? 1 : 0.1); return clamp(Math.round(v / s) * s, d.min, d.max) }
-/** Manopola: trascina in verticale, doppio clic per il default, frecce o valore scritto a mano. */
+/** Knob: drag vertically, double-click for the default, arrow keys or a typed value. */
 export function Knob({ d, v, set }: { d: PDef; v: number; set: (v: number) => void }) {
   const [txt, setTxt] = useState<string | null>(null), g = useRef<{ y: number; x: number } | null>(null), x = toX(d, v), show = String(Math.round(v * 100) / 100)
   if (d.opts) return <label className="knob"><select value={Math.round(v)} onChange={e => set(+e.target.value)}>{d.opts.map((o, i) => <option key={o} value={i}>{o}</option>)}</select><small>{d.n}</small></label>
@@ -23,7 +23,7 @@ export function Knob({ d, v, set }: { d: PDef; v: number; set: (v: number) => vo
       onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); g.current = { y: e.clientY, x } }} onPointerMove={e => g.current && set(fromX(d, g.current.x + (g.current.y - e.clientY) / (e.shiftKey ? 700 : 170)))} onPointerUp={() => { g.current = null }} onDoubleClick={() => set(d.def)}
       onKeyDown={e => { const s = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -1 : 0; if (s) { e.preventDefault(); e.stopPropagation(); set(fromX(d, x + s * 0.02)) } }}>
       <path d={`M${a(0)}A15 15 0 1 1 ${a(1)}`} className="kt" /><path d={`M${a(0)}A15 15 0 ${x * 270 > 180 ? 1 : 0} 1 ${a(Math.max(0.001, x))}`} className="kv" /><circle cx="20" cy="20" r="9" className="kc" /><path d={`M20 20L${a(x)}`} className="kn" pathLength={1} strokeDasharray=".55 1" /></svg>
-    <span className="kval"><input aria-label={d.n + ' valore'} value={txt ?? show} onFocus={e => { setTxt(show); e.target.select() }} onChange={e => setTxt(e.target.value)} onBlur={done} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur() }} />{d.unit}</span><small>{d.n}</small></div>
+    <span className="kval"><input aria-label={d.n + ' value'} value={txt ?? show} onFocus={e => { setTxt(show); e.target.select() }} onChange={e => setTxt(e.target.value)} onBlur={done} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') e.currentTarget.blur() }} />{d.unit}</span><small>{d.n}</small></div>
 }
 export function Num({ v, set, label, min, max, step = 1, w = 64 }: { v: number; set: (v: number) => void; label: string; min: number; max: number; step?: number; w?: number }) {
   const [t, setT] = useState<string | null>(null), done = () => { if (t !== null && t !== '' && !isNaN(+t)) set(clamp(+t, min, max)); setT(null) }
@@ -31,7 +31,7 @@ export function Num({ v, set, label, min, max, step = 1, w = 64 }: { v: number; 
 }
 export function Dialog({ title, close, children, wide }: { title: string; close: () => void; children: ReactNode; wide?: boolean }) {
   const r = useRef<HTMLDialogElement>(null); useEffect(() => { const d = r.current!; if (!d.open) d.showModal() }, [])
-  return <dialog ref={r} className={wide ? 'wide' : ''} onCancel={e => { e.preventDefault(); close() }} onKeyDown={e => e.stopPropagation()} onPointerDown={e => e.target === r.current && close()}><header><h2>{title}</h2><Btn i="x" label="Chiudi" onClick={close} /></header><div className="dbody">{children}</div></dialog>
+  return <dialog ref={r} className={wide ? 'wide' : ''} onCancel={e => { e.preventDefault(); close() }} onKeyDown={e => e.stopPropagation()} onPointerDown={e => e.target === r.current && close()}><header><h2>{title}</h2><Btn i="x" label="Close" onClick={close} /></header><div className="dbody">{children}</div></dialog>
 }
 export interface Item { n: string; f: () => void; k?: string; off?: boolean }
 let openMenu: (m: { x: number; y: number; items: (Item | null)[] } | null) => void = () => {}
@@ -43,6 +43,7 @@ export function MenuHost() {
   return <div className="menu" ref={r} role="menu" onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') set(null); const d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (d) { e.preventDefault(); const b = [...r.current!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]; b[(b.indexOf(document.activeElement as HTMLButtonElement) + d + b.length) % b.length]?.focus() } }}>{m.items.map((x, i) => x ? <button key={i} role="menuitem" disabled={x.off} onClick={() => { set(null); x.f() }}>{x.n}{x.k && <kbd>{x.k}</kbd>}</button> : <hr key={i} />)}</div>
 }
 export function useRaf(f: () => void) { const r = useRef(f); r.current = f; useEffect(() => { let id = 0; const l = () => { r.current(); id = requestAnimationFrame(l) }; l(); return () => cancelAnimationFrame(id) }, []) }
-/** Trascinamento: chiama `move` con lo spostamento dal punto di partenza. */
+/** Drag helper: calls `move` with the offset from the starting point. */
 export function drag(e: React.PointerEvent, move: (dx: number, dy: number, e: PointerEvent) => void, up?: (moved: boolean) => void) { const x = e.clientX, y = e.clientY, id = e.pointerId; let m = false; const mv = (v: PointerEvent) => { if (v.pointerId !== id) return; if (!m && Math.hypot(v.clientX - x, v.clientY - y) < 4) return; m = true; move(v.clientX - x, v.clientY - y, v) }, end = (v: PointerEvent) => { if (v.pointerId !== id) return; removeEventListener('pointermove', mv); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); up?.(m) }; addEventListener('pointermove', mv); addEventListener('pointerup', end); addEventListener('pointercancel', end) }
 export const rms = (() => { const b = new Float32Array(1024); return (a?: AnalyserNode) => { if (!a) return 0; a.getFloatTimeDomainData(b); let m = 0; for (let i = 0; i < 1024; i++) m = Math.max(m, Math.abs(b[i])); return m } })()
+export const Field = ({ label, ...r }: { label: string } & React.InputHTMLAttributes<HTMLInputElement>) => <label className="field">{label}<input className="tname" {...r} /></label>

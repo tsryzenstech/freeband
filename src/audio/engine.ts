@@ -7,10 +7,10 @@ import { PACKS, PART_LEN, partInst, pattern } from './packs'
 import { chans, toBuffer, work } from './work'
 import type { Chs } from './dsp'
 
-// ---------- archivio dei buffer decodificati ----------
+// ---------- decoded buffer store ----------
 export const buffers = new Map<string, AudioBuffer>()
 const loading = new Map<string, Promise<AudioBuffer | undefined>>(), derived = new Map<string, AudioBuffer | null>()
-/** Recupera dall'account un file che manca su questo dispositivo. */
+/** Fetches from the account a file missing on this device. */
 export const remote: { get?: (id: string) => Promise<{ id: string; name: string; blob: Blob } | undefined> } = {}
 let decodeCtx: OfflineAudioContext | undefined
 const offCtx = () => (decodeCtx ??= new OfflineAudioContext(2, 1, 48000))
@@ -38,7 +38,7 @@ export async function prepare(c: Clip): Promise<void> {
   if (!p) { derived.set(k, null); p = work<Chs>('transform', [chans(b), c.stretch ?? 1, c.pitch ?? 0, !!c.reverse]).then(o => { if (derived.size > 60) derived.delete(derived.keys().next().value!); derived.set(k, toBuffer(offCtx(), o, b.sampleRate)) }).catch(e => { derived.delete(k); throw e }).finally(() => pend.delete(k)); pend.set(k, p) }
   return p
 }
-/** Durata utile della sorgente, in secondi, dopo lo stretch. */
+/** Usable source length in seconds, after stretch. */
 export const srcDur = (c: Clip) => (buffers.get(c.file!)?.duration ?? Infinity) * (c.stretch ?? 1)
 
 // ---------- mixer ----------
@@ -100,11 +100,11 @@ export function drumBuf(c: BaseAudioContext, kit: string, pad: number) { let m =
 function sample(c: BaseAudioContext, out: AudioNode, b: AudioBuffer, t: number, gain: number, rate = 1, off = 0, dur?: number, loop = false): Voice {
   const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = gain; s.connect(g).connect(out); s.loop = loop
   loop || dur === undefined ? s.start(t, off) : s.start(t, off, dur); s.onended = () => g.disconnect()
-  const end = (at: number) => { try { g.gain.setTargetAtTime(0, at, 0.008); s.stop(at + 0.06) } catch { /* finito */ } }
+  const end = (at: number) => { try { g.gain.setTargetAtTime(0, at, 0.008); s.stop(at + 0.06) } catch { /* finished */ } }
   return { off: end, kill: () => end(c.currentTime) }
 }
 export const synthOf = (t: Track): Synth => ({ ...(INSTR[t.preset ?? 'piano'] ?? INSTR.piano).s, ...t.synth })
-/** Suona una nota sulla traccia; `dur` in secondi, assente se suonata dal vivo. */
+/** Plays a note on the track; `dur` in seconds, absent when played live. */
 export function trigger(c: BaseAudioContext, out: AudioNode, t: Track, p: number, v: number, at: number, dur?: number): Voice | undefined {
   if (t.type === 'instrument') { const x = playSynth(c, out, synthOf(t), p, v, at); if (dur !== undefined) x.off(at + dur); return x }
   if (t.type === 'drums') { const x = sample(c, out, drumBuf(c, t.kit ?? 'club', p), at, v * v); return { off: () => {}, kill: x.kill } }
@@ -115,7 +115,7 @@ export function trigger(c: BaseAudioContext, out: AudioNode, t: Track, p: number
   }
 }
 
-/** Programma gli eventi di una traccia fra b0 e b1. `seg` = inizio di un segmento (play, salto di loop). */
+/** Schedules a track's events between b0 and b1. `seg` = start of a segment (play, loop jump). */
 function schedule(m: Mix, p: Project, t: Track, b0: number, b1: number, segEnd: number, seg: boolean, at: (b: number) => number, ready: () => void) {
   const s = m.strips.get(t.id); if (!s) return
   const c = m.c, spb = 60 / p.bpm, lat = s.chain.lat, T = (b: number) => Math.max(c.currentTime, at(b) - lat)
@@ -136,7 +136,7 @@ function schedule(m: Mix, p: Project, t: Track, b0: number, b1: number, segEnd: 
         for (const b of [cl.start + cl.fadeIn, end - cl.fadeOut].sort((x, y) => x - y)) if (b > s0 + dc / spb && b < e - dc / spb) g.gain.linearRampToValueAtTime(Math.max(0, G(b)), t0 + (b - s0) * spb)
         g.gain.linearRampToValueAtTime(Math.max(0, G(e - dc / spb)), t0 + d - dc); g.gain.linearRampToValueAtTime(0, t0 + d)
         n.start(t0, off, d); n.onended = () => g.disconnect()
-        add({ off: () => {}, kill: () => { try { g.gain.cancelScheduledValues(0); g.gain.setTargetAtTime(0, c.currentTime, 0.004); n.stop(c.currentTime + 0.03) } catch { /* finito */ } } }, t0 + d)
+        add({ off: () => {}, kill: () => { try { g.gain.cancelScheduledValues(0); g.gain.setTargetAtTime(0, c.currentTime, 0.004); n.stop(c.currentTime + 0.03) } catch { /* finished */ } } }, t0 + d)
       } else for (const n of cl.notes ?? []) {
         const x = a + n.s - cl.offset; if (n.s < cl.offset - 1e-6 || x >= z) continue
         const e = Math.min(x + n.d, z, segEnd)
@@ -149,7 +149,7 @@ function schedule(m: Mix, p: Project, t: Track, b0: number, b1: number, segEnd: 
 }
 function looper(m: Mix, p: Project, t: Track, s: Strip, cell: number, x: number, e: number, b0: number, b1: number, seg: boolean, T: (b: number) => number, spb: number, add: (v?: Voice, u?: number) => void) {
   if (e <= b0 || x >= b1) return
-  const own = t.cells?.[cell], k = PACKS[t.pack ?? 'notturno'] ?? PACKS.notturno, part = Math.floor(cell / 8), v = cell % 8
+  const own = t.cells?.[cell], k = PACKS[t.pack ?? 'nocturne'] ?? PACKS.nocturne, part = Math.floor(cell / 8), v = cell % 8
   if (own) { const b = buffers.get(own.file); if (!b) { loadFile(own.file); return } if ((x >= b0 && x < b1) || (seg && x < b0)) { const q = Math.max(x, b0), len = Math.max(1, Math.round(b.duration / spb)), rate = b.duration / (len * spb), y = sample(m.c, s.input, b, T(q), 0.9, rate, (((q - x) % len) * spb * rate) % b.duration, undefined, true); y.off(T(q) + (e - q) * spb); add(y, T(q) + (e - q) * spb) } return }
   const notes = pattern(k, part, v), inst = partInst(k, part)
   for (let a = x + Math.floor(Math.max(0, b0 - x) / PART_LEN) * PART_LEN; a < Math.min(e, b1); a += PART_LEN) for (const n of notes) {
@@ -159,7 +159,7 @@ function looper(m: Mix, p: Project, t: Track, s: Strip, cell: number, x: number,
   }
 }
 
-// ---------- trasporto in tempo reale ----------
+// ---------- real-time transport ----------
 export interface Seg { t: number; b: number; end: number }
 export interface RecResult { trackId: string; notes?: { p: number; s: number; d: number; v: number }[]; start: number; len: number; audio?: { chs: Chs; sr: number; t0: number }; segs: Seg[] }
 type L = () => void
@@ -227,7 +227,7 @@ export class Engine {
   }
   seek(b: number) { b = Math.max(0, b); if (this.recording) return; this.pos = b; if (this.playing) { this.silence(); this.start(b, this.ctx.currentTime + 0.06 + Math.max(0, ...[...this.mix.strips.values()].map(s => s.chain.lat))) } this.emit() }
 
-  // --- note dal vivo ---
+  // --- live notes ---
   async noteOn(id: string, p: number, v = 0.8) {
     await this.ready(); const t = this.p.tracks.find(x => x.id === id), s = this.mix.strips.get(id); if (!t || !s) return
     this.held.get(id + p)?.off(this.ctx.currentTime); const x = trigger(this.ctx, s.input, t, p, v, this.ctx.currentTime); if (x) this.held.set(id + p, x)
@@ -242,7 +242,7 @@ export class Engine {
   private pv?: GainNode
   stopPreview() { this.pv?.disconnect(); this.pv = undefined }
 
-  // --- ingresso e registrazione ---
+  // --- input and recording ---
   async openMic(dev = '', force = false) {
     await this.ready(); if (this.mic && this.mic.dev === dev && !force && this.mic.stream.active) return this.mic
     this.closeMic()
@@ -269,17 +269,17 @@ export class Engine {
     if (!r.chunks.length) return
     const nc = Math.max(...r.chunks.map(c => c.d.length)), sr = this.ctx.sampleRate, n = r.chunks.reduce((a, c) => a + c.d[0].length, 0), chs = Array.from({ length: nc }, () => new Float32Array(n)); let o = 0
     for (const c of r.chunks) { chs.forEach((x, i) => x.set(c.d[i] ?? c.d[0], o)); o += c.d[0].length }
-    // il suono arriva in ritardo di uscita + ingresso: si sposta indietro della stessa quantità
+    // sound arrives late by output + input latency: shift it back by the same amount
     const lat = ol + (this.ctx.baseLatency || 0) + offsetMs / 1000
     return { trackId: r.track, start: segs[0].b, len: 0, audio: { chs, sr, t0: r.chunks[0].t - lat }, segs }
   }
 }
 export const engine = new Engine()
 
-// ---------- rendering offline ----------
+// ---------- offline rendering ----------
 export async function render(p: Project, o: { track?: string; from?: number; to?: number; dry?: boolean; raw?: boolean; tail?: number; sr?: number } = {}): Promise<AudioBuffer> {
   const sr = o.sr ?? 48000, from = o.from ?? 0, to = o.to ?? endBeat(p), spb = 60 / p.bpm, pre = 0.3
-  // `track`: solo quella traccia, senza master. `raw`: anche senza fader ed effetti.
+  // `track`: only that track, without master. `raw`: also without fader and effects.
   let q = p; if (o.track) q = { ...p, master: { name: '', vol: 1, fx: [] }, tracks: p.tracks.filter(t => t.id === o.track).map(t => ({ ...t, mute: false, solo: false, ...(o.raw ? { fx: [], vol: 1, pan: 0, sends: [0, 0] as [number, number], auto: {} } : {}) })) }; else if (o.dry) q = { ...p, master: { ...p.master, fx: [] } }
   for (const t of q.tracks) { for (const c of t.clips) await prepare(c); for (const d of t.pads ?? []) if (d.file) await loadFile(d.file); for (const x of Object.values(t.cells ?? {})) await loadFile(x.file) }
   const len = Math.max(0.05, (to - from) * spb + (o.tail ?? 2)), c = new OfflineAudioContext(2, Math.ceil((pre + len) * sr), sr)

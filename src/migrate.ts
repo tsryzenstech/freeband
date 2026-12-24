@@ -1,6 +1,6 @@
 import { FX, mkFx } from './audio/fx'
 import type { Fx, TrackType } from './types'
-/** Indovina il ruolo di uno stem dal nome del file. */
+/** Guesses a stem's role from its file name. */
 export function guess(name: string): { type: TrackType; preset?: string; label: string } {
   const n = name.toLowerCase().replace(/\.[a-z0-9]+$/, ''), has = (r: RegExp) => r.test(n)
   const label = n.replace(/[_]+/g, ' ').replace(/^\s*\d+\s*[-.]?\s*/, '').trim() || n
@@ -30,10 +30,10 @@ const PA: [RegExp, string[]][] = [
 const KEY: Record<string, number> = { c: 0, do: 0, d: 2, re: 2, e: 4, mi: 4, f: 5, fa: 5, g: 7, sol: 7, a: 9, la: 9, b: 11, si: 11 }
 const DIV: Record<string, number> = { '1/32': 0, '1/16': 1, '1/8': 2, '1/8.': 3, '1/8d': 3, '1/4': 4, '1/4.': 5, '1/4d': 5, '1/2': 6, '1/8t': 7, '1/4t': 8 }
 /**
- * Legge un preset scritto a parole, una riga per effetto:
+ * Reads a preset written in words, one effect per line:
  *   Compressor: threshold -24 dB, ratio 4:1, attack 5 ms
  *   EQ: 250 Hz -3, 5 kHz +2
- * Restituisce la catena e i pezzi che non ha capito, così nulla va perso in silenzio.
+ * Returns the chain plus anything it didn't understand, so nothing is lost silently.
  */
 export function parsePreset(text: string): { fx: Fx[]; unknown: string[] } {
   const fx: Fx[] = [], unknown: string[] = []

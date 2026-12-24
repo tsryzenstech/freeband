@@ -1,13 +1,13 @@
 import type { Preset, Project } from './types'
-/** Tutto resta nel browser: nessun server, nessun account. */
+/** Local storage: everything stays in the browser. */
 export interface FileRec { id: string; name: string; blob: Blob }
 export interface Version { id: string; project: string; at: number; label: string; data: Project }
 let dbp: Promise<IDBDatabase> | undefined
 function open() {
   return (dbp ??= new Promise((res, rej) => {
-    const r = indexedDB.open('freeband', 1)
-    r.onupgradeneeded = () => { for (const s of ['projects', 'files', 'presets', 'versions']) r.result.createObjectStore(s, { keyPath: 'id' }) }
-    r.onsuccess = () => res(r.result); r.onerror = () => { dbp = undefined; rej(r.error) }
+    const r = indexedDB.open('freeband', 2)
+    r.onupgradeneeded = () => { for (const s of ['projects', 'files', 'presets', 'versions', 'meta']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }) }
+    r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result) }; r.onerror = () => { dbp = undefined; rej(r.error) }
   }))
 }
 async function tx<T>(store: string, mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
@@ -23,7 +23,7 @@ const crud = <T,>(s: string) => ({
   put: (v: T) => tx(s, 'readwrite', o => o.put(v)),
   del: (id: string) => tx(s, 'readwrite', o => o.delete(id))
 })
-export const db = { projects: crud<Project>('projects'), files: crud<FileRec>('files'), presets: crud<Preset>('presets'), versions: crud<Version>('versions') }
+export const db = { projects: crud<Project>('projects'), files: crud<FileRec>('files'), presets: crud<Preset>('presets'), versions: crud<Version>('versions'), meta: crud<{ id: string; value: unknown }>('meta') }
 
 export function filesOf(p: Project): Set<string> {
   const s = new Set<string>()
@@ -34,7 +34,7 @@ export function filesOf(p: Project): Set<string> {
   }
   return s
 }
-/** Elimina il progetto e i soli file audio che nessun altro progetto o versione usa. */
+/** Deletes the project and only the audio files no other project or version uses. */
 export async function removeProject(p: Project) {
   const vs = await db.versions.all(), mine = vs.filter(v => v.project === p.id)
   const used = new Set<string>()
